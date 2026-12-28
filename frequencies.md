@@ -25,8 +25,9 @@ Parametres radio du profil Atemos 169 MHz (`garmin-atemos`) :
 
 ---
 
-## Mesure reelle au HackRF One (collier personnel)
+## Mesures reelles au HackRF One (colliers personnels)
 
+### Collier 1 - 162,250 MHz
 Capture realisee le 2026-12-28 avec `hackrf_sweep` (150-172 MHz) puis `hackrf_transfer` (`-f 162150000 -s 2000000 -l 8 -g 8 -a 0`) :
 
 - **Frequence centrale mesuree** : **162,250 MHz** (`162,2502 MHz`, soit ~+1,2 ppm)
@@ -35,7 +36,15 @@ Capture realisee le 2026-12-28 avec `hackrf_sweep` (150-172 MHz) puis `hackrf_tr
 - **Modulation observee** : **2-FSK / GFSK**
 - **Debit symbole mesure** : **1 500 symbols/s**
 - **Pics FSK mesures** : `162,2478 MHz` et `162,2523 MHz` (deviation d'environ **+/- 2,25 kHz**)
-- **Structure observee** : preambule alterne (`010101...`, 24+ bits) + synchro candidate `0xB4` (suivie de ~65 bits)
+- **Structure observee** : preambule alterne (`010101...`, 24+ bits) + synchro `0xB4` + `hdr=0xa9`
+
+### Collier 2 - 155,600 MHz
+Capture realisee le 2026-12-28 avec `hackrf_sweep` puis `hackrf_transfer` (`-f 155500000 -s 2000000 -l 8 -g 8 -a 0`) :
+
+- **Frequence centrale mesuree** : **155,600 MHz** (`155,5985 MHz` au sweep, `-2 Hz` d'offset residuel)
+- **Cadence** : 1 rafale toutes les **5,00 s**
+- **Duree de rafale** : **67,91 ms**
+- **Modulation / debit** : identique (**2-FSK / GFSK**, **1 500 symbols/s**, synchro `0xB4`, `hdr=0x8a`)
 
 ## Commandes utiles (HackRF)
 
