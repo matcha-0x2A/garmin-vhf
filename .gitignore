@@ -1,0 +1,7 @@
+captures/
+*.cs8
+*.cu8
+__pycache__/
+android/.gradle/
+android/app/build/
+android/local.properties
