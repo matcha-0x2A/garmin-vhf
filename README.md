@@ -47,3 +47,9 @@ python3 demod_162m.py capture.cs8 --ref 45.0 4.0
 1. In **Obtainium**, add this repository URL: `https://github.com/matcha-0x2A/garmin-vhf`
 2. Install the APK from the latest [GitHub Release](https://github.com/matcha-0x2A/garmin-vhf/releases).
 3. Switch your PortaPack (if used) to **HackRF mode**, plug it into the phone via USB-C OTG, and tap **Demarrer RX (HackRF USB)**.
+
+## Next Steps
+
+1. **USB RTL-SDR support** (`RTL2832U` V3/V4 over USB-C OTG): replace/complement the HackRF USB source in the Android app so field testing works with a compact ~30 EUR dongle.
+2. **Standalone BLE receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered VHF receiver tuned to `142-175 MHz` (`155.600` / `162.250 MHz`) pushing decoded frames over BLE (Nordic UART Service) to the Android map app.
+3. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`).
