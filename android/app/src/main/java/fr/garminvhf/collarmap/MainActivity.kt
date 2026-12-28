@@ -22,6 +22,8 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -89,6 +91,13 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Configuration.getInstance().userAgentValue = packageName
         setContentView(R.layout.activity_main)
+
+        val rootLayout = findViewById<android.view.View>(R.id.rootLayout)
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         mapView = findViewById(R.id.mapView)
         tvStatus = findViewById(R.id.tvStatus)
@@ -228,7 +237,7 @@ class MainActivity : AppCompatActivity() {
         isRxRunning = false
         hackrf?.stopAndClose()
         hackrf = null
-        btnToggleRx.text = "Demarrer RX"
+        btnToggleRx.text = "Demarrer RX (HackRF USB)"
         tvStatus.text = "HackRF: arrete"
     }
 
