@@ -65,6 +65,5 @@ python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
 
 1. **Test legacy Garmin DC 50 (French version)**: sweep and capture IQ with HackRF to verify frequency, symbol rate, and frame compatibility.
 2. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
-3. **USB RTL-SDR support** (`RTL2832U` V3/V4 over USB-C OTG) in the Android app.
-4. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
-5. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`).
+3. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
+4. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`) in the Android app.
