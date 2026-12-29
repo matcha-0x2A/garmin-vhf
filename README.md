@@ -1,6 +1,6 @@
 # garmin-vhf
 
-PC tools (Python + HackRF) and an Android app (GrapheneOS + HackRF USB OTG + OpenStreetMap) for live reception, demodulation, and tracking of Garmin VHF GPS dog collars (France / Europe).
+PC tools (Python + HackRF), PortaPack Mayhem live decoder + offline OSM map, and an Android app (GrapheneOS + HackRF USB OTG + OpenStreetMap) for live reception and tracking of Garmin VHF GPS dog collars (France / Europe).
 
 ## Reference and Credits
 
@@ -21,8 +21,9 @@ Measured with a HackRF One across two separate collars:
 
 ## Repository Contents
 
-- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, and `hackrf_sweep` / `hackrf_transfer` commands
+- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
 - [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`)
+- [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
 - [android/](android/): Kotlin Android app (`minSdk 26`, `targetSdk 35`), rootless HackRF USB OTG driver, and `osmdroid` map (no Google Play Services)
 
 ## Quick Start (PC)
@@ -42,6 +43,18 @@ Replay a saved `.cs8` capture:
 python3 demod_162m.py capture.cs8 --ref 45.0 4.0
 ```
 
+## PortaPack Mayhem (Standalone Live Decoder + Offline OSM Map)
+
+A standalone Mayhem external app (`garmin_rx.ppma`) was built on top of `proc_fsk_rx` (`24 kHz` decimated rate, `16` samples/symbol = `1,500 sym/s`) with two firmware fixes in the local `mayhem-firmware` tree:
+1. `proc_fsk_rx.cpp`: mask preamble comparison to `NUM_PREAMBLE_BYTE` (16-bit `0x5555`), slide bit-by-bit for 1-byte sync (`0xB4`), and remove the premature 4-call timeout / wideband power gate.
+2. `ui_geomap.cpp`: focus `geomap` instead of read-only `geopos` in `GeoMapView::focus()` when in `DISPLAY` mode so the rotary encoder zooms immediately.
+
+### Offline OSM Tiles for PortaPack (`/OSM/`)
+Mayhem requires `/OSM/0/0/0.bmp` to enable OSM mode and continuous zoom levels (`1..19`) with no gaps (otherwise `set_osm_max_zoom()` resets to zoom `0`). Generate tiles for your area:
+```sh
+python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
+```
+
 ## Android App (Obtainium / GrapheneOS)
 
 1. In **Obtainium**, add this repository URL: `https://github.com/matcha-0x2A/garmin-vhf`
@@ -50,6 +63,8 @@ python3 demod_162m.py capture.cs8 --ref 45.0 4.0
 
 ## Next Steps
 
-1. **USB RTL-SDR support** (`RTL2832U` V3/V4 over USB-C OTG): replace/complement the HackRF USB source in the Android app so field testing works with a compact ~30 EUR dongle.
-2. **Standalone BLE receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered VHF receiver tuned to `142-175 MHz` (`155.600` / `162.250 MHz`) pushing decoded frames over BLE (Nordic UART Service) to the Android map app.
-3. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`).
+1. **Test legacy Garmin DC 50 (French version)**: sweep and capture IQ with HackRF to verify frequency, symbol rate, and frame compatibility.
+2. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
+3. **USB RTL-SDR support** (`RTL2832U` V3/V4 over USB-C OTG) in the Android app.
+4. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
+5. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`).

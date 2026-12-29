@@ -57,3 +57,13 @@ Capture IQ ciblee autour de 162,250 MHz (decalage +100 kHz pour eviter le pic DC
 ```sh
 hackrf_transfer -r collar_162m.cs8 -f 162150000 -s 2000000 -n 12000000 -l 8 -g 8 -a 0
 ```
+
+## Notes materielles (PortaPack H4M + XIAO nRF52840)
+
+- **Port d'extension PortaPack H4M (`JP3`)** : logique **3,3 V** uniquement (`3V3`, `GND`, `SDA`, `SCL`).
+- **Cablage vers Seeed XIAO nRF52840** :
+  - `H4M 3V3` <-> `XIAO 3V3`
+  - `H4M GND` <-> `XIAO GND`
+  - `H4M SDA` <-> `XIAO D4 (P0.04 / SDA)`
+  - `H4M SCL` <-> `XIAO D5 (P0.05 / SCL)`
+- **Antennes VHF** : connecteur **SMA male** cote antenne (pour se visser sur les embases SMA femelle des centrales/pigtails RG316), accorde sur `150 - 170 MHz` (ex. antennes souples Garmin Alpha/Astro ou `Nagoya NA-771 SMA-Male`).
