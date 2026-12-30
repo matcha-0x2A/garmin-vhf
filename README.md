@@ -36,6 +36,7 @@ Measured with a HackRF One across 3 known GPS positions and verified against `As
 ## Repository Contents
 
 - [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, firmware reference URLs, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
+- [sources.md](sources.md): official Garmin DC 50 (`2.10` - `2.70`) and Astro 320 (`2.70` - `4.60`) firmware URLs and SHA-256 inventory
 - [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`, supporting both `1,500 sym/s` collars and `--dc50` `625 bps` + CRC-24)
 - [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
 - [android/](android/): Kotlin Android app (`minSdk 26`, `targetSdk 35`), rootless HackRF USB OTG driver, and `osmdroid` map (no Google Play Services)
