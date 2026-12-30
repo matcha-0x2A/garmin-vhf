@@ -11,6 +11,81 @@ import numpy as np
 from scipy import signal
 
 STEP_DEG = 360.0 / (2**24)
+DC50_CRC24_POLY = 0x15D6DCB
+DC50_CRC24_SEED_13 = 0x243AF0
+
+
+def _build_crc24_table() -> list[int]:
+    """Construit la table CRC-24 reflechie (polynome FlexRay-A 0x15d6dcb)."""
+    rev_poly = int(f"{DC50_CRC24_POLY & 0xFFFFFF:024b}"[::-1], 2)
+    table = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = ((c >> 1) ^ rev_poly) if (c & 1) else (c >> 1)
+        table.append(c & 0xFFFFFF)
+    return table
+
+
+DC50_CRC24_TABLE = _build_crc24_table()
+
+
+def crc24_dc50(buf: list[int]) -> int:
+    c = DC50_CRC24_SEED_13
+    for b in buf:
+        c = ((c >> 8) ^ DC50_CRC24_TABLE[(c ^ b) & 0xFF]) & 0xFFFFFF
+    return c
+
+
+def resolve_semicircle32(val: int, bits: int, ref_deg: float) -> float:
+    ref_sc = round(ref_deg * (1 << 31) / 180.0)
+    mask = ((1 << bits) - 1) << 8
+    base = ref_sc & (~mask & 0xFFFFFFFF)
+    cand = base | ((val << 8) & mask)
+    span = 1 << (bits + 8)
+    best = min((cand - span, cand, cand + span), key=lambda x: abs(x - ref_sc))
+    return best * 180.0 / (1 << 31)
+
+
+def decode_dc50_burst(b: np.ndarray, fs_d: int, ref: Optional[Tuple[float, float]]) -> Optional[Tuple[bytes, int, float, Optional[Tuple[float, float]]]]:
+    """Demodule une rafale Garmin DC 50 (625 bps en 2-tons 625/1250 Hz @ 2500 sym/s, 13 octets, CRC-24)."""
+    sos = signal.butter(4, 6000, btype="low", fs=fs_d, output="sos")
+    filt = signal.sosfiltfilt(sos, b)
+    inst_f = np.angle(filt[1:] * np.conj(filt[:-1])) * (fs_d / (2 * np.pi))
+    sos2 = signal.butter(4, 3000, btype="low", fs=fs_d, output="sos")
+    f_s = signal.sosfiltfilt(sos2, inst_f)
+    pad = min(200, len(f_s) // 4)
+    dc_hz = float(np.mean(f_s[pad:-pad])) if len(f_s) > 2 * pad else float(np.mean(f_s))
+    f_s = f_s - dc_hz
+
+    sps = fs_d / 2500.0
+    step = int(round(sps))
+    best_p = max(range(step), key=lambda ph: float(np.mean(np.abs(f_s[ph::step]))))
+    syms = "".join("1" if x > 0 else "0" for x in f_s[best_p::step])
+
+    i0 = syms.find("11001100")
+    if i0 == -1:
+        return None
+    body_q = syms[i0:]
+    quads = [body_q[k : k + 4] for k in range(0, len(body_q) - 3, 4)]
+    bits_raw = "".join("1" if q == "1100" else "0" for q in quads if q in ("1100", "1010"))
+    if len(bits_raw) < 101:
+        return None
+
+    # 3 bits de fin du preambule 1250 Hz ('1010' -> '0' -> '1' inverse) forment les 3 premiers bits de 0x07
+    bits_inv = "111" + "".join("0" if c == "1" else "1" for c in bits_raw[:101])
+    bs = [int(bits_inv[i : i + 8][::-1], 2) for i in range(0, 104, 8)]
+    if crc24_dc50(bs) != 0:
+        return None
+
+    cid = bs[2] | (bs[1] << 8) | ((bs[0] & 0x0F) << 16)
+    pos = None
+    if ref is not None:
+        r0 = bs[3] | (bs[4] << 8) | (bs[5] << 16) | (bs[6] << 24)
+        lat = resolve_semicircle32((r0 >> 17) & 0x7FFF, 15, ref[0])
+        lon = resolve_semicircle32(r0 & 0x1FFFF, 17, ref[1])
+        pos = (lat, lon)
+    return bytes(bs), cid, dc_hz, pos
 
 
 def resolve_coord(val: int, width: int, ref: float) -> float:
@@ -61,14 +136,25 @@ def process_decimated_block(
     ref: Optional[Tuple[float, float]],
     t_offset_s: float = 0.0,
     prev_state: Optional[dict] = None,
+    dc50: bool = False,
 ) -> None:
     amp = np.abs(iq_filt)
     med_amp = float(np.median(amp))
-    thr = max(med_amp * 5.0, float(amp.max()) * 0.25)
-    if thr <= 0 or float(amp.max()) < med_amp * 4.0:
-        return
+    if dc50:
+        # En mode DC 50, lissage 5 ms pour detecter meme des rafales faibles
+        win = max(1, int(0.005 * fs_d))
+        amp_s = np.convolve(amp, np.ones(win) / win, mode="same")
+        med_amp = float(np.median(amp_s))
+        thr = med_amp * 1.8
+        if thr <= 0 or float(amp_s.max()) < med_amp * 1.9:
+            return
+        active = np.where(amp_s > thr)[0]
+    else:
+        thr = max(med_amp * 5.0, float(amp.max()) * 0.25)
+        if thr <= 0 or float(amp.max()) < med_amp * 4.0:
+            return
+        active = np.where(amp > thr)[0]
 
-    active = np.where(amp > thr)[0]
     if len(active) == 0:
         return
 
@@ -82,32 +168,47 @@ def process_decimated_block(
         prev = idx
     bursts.append((start, prev))
 
+    min_dur, max_dur = (140.0, 200.0) if dc50 else (55.0, 85.0)
     for i, (s, e) in enumerate(bursts):
         dur_ms = (e - s + 1) / fs_d * 1000.0
         # Ignore les rafales tronquees sur les bords en mode streaming
-        if dur_ms < 55.0 or dur_ms > 85.0:
+        if dur_ms < min_dur or dur_ms > max_dur:
             continue
         t_abs = t_offset_s + s / fs_d
         if prev_state is not None and abs(t_abs - prev_state.get("last_t", -99.0)) < 0.5:
             continue
-        if prev_state is not None:
-            prev_state["last_t"] = t_abs
 
-        b = iq_filt[s : e + 1]
-        bits, dc_hz = demodulate_burst(b, fs_d, baud)
-        pos = bits.find("10110100", 16)  # sync 0xB4
-        if pos == -1:
-            continue
+        pad_s = max(0, s - int(0.003 * fs_d)) if dc50 else s
+        pad_e = min(len(iq_filt), e + int(0.003 * fs_d) + 1) if dc50 else (e + 1)
+        b = iq_filt[pad_s:pad_e]
 
-        body = bits[pos + 8 :]
-        nbytes = len(body) // 8
-        hx = bytes(int(body[j * 8 : (j + 1) * 8], 2) for j in range(nbytes)).hex(" ")
-        gps_str = ""
-        if ref is not None:
-            decoded = decode_gps_from_body(body, ref[0], ref[1])
-            if decoded is not None:
-                lat, lon, hdr = decoded
-                gps_str = f" | hdr=0x{hdr:02x} | pos={lat:.6f}, {lon:.6f}"
+        if dc50:
+            res = decode_dc50_burst(b, fs_d, ref)
+            if res is None:
+                continue
+            if prev_state is not None:
+                prev_state["last_t"] = t_abs
+            raw_bytes, cid, dc_hz, pos_ll = res
+            hx = raw_bytes.hex(" ")
+            gps_str = f" | cid=0x{cid:05x}"
+            if pos_ll is not None:
+                gps_str += f" | pos={pos_ll[0]:.6f}, {pos_ll[1]:.6f}"
+        else:
+            bits, dc_hz = demodulate_burst(b, fs_d, baud)
+            pos = bits.find("10110100", 16)  # sync 0xB4
+            if pos == -1:
+                continue
+            if prev_state is not None:
+                prev_state["last_t"] = t_abs
+            body = bits[pos + 8 :]
+            nbytes = len(body) // 8
+            hx = bytes(int(body[j * 8 : (j + 1) * 8], 2) for j in range(nbytes)).hex(" ")
+            gps_str = ""
+            if ref is not None:
+                decoded = decode_gps_from_body(body, ref[0], ref[1])
+                if decoded is not None:
+                    lat, lon, hdr = decoded
+                    gps_str = f" | hdr=0x{hdr:02x} | pos={lat:.6f}, {lon:.6f}"
 
         ts = datetime.datetime.now().strftime("%H:%M:%S")
         print(
@@ -123,6 +224,7 @@ def run_file(
     fs: int,
     baud: float,
     ref: Optional[Tuple[float, float]],
+    dc50: bool = False,
 ) -> None:
     raw = np.fromfile(path, dtype=np.int8)
     iq = raw[0::2].astype(np.float32) + 1j * raw[1::2].astype(np.float32)
@@ -134,7 +236,7 @@ def run_file(
     fs_d = fs // decim
     taps = signal.firwin(201, 10_000, fs=fs)
     iq_filt = signal.lfilter(taps, 1.0, iq_shifted)[::decim]
-    process_decimated_block(iq_filt, fs_d, baud, ref, t_offset_s=0.0, prev_state={})
+    process_decimated_block(iq_filt, fs_d, baud, ref, t_offset_s=0.0, prev_state={}, dc50=dc50)
 
 
 def run_live(
@@ -145,6 +247,7 @@ def run_live(
     lna: int,
     vga: int,
     ref: Optional[Tuple[float, float]],
+    dc50: bool = False,
 ) -> None:
     cmd = [
         "hackrf_transfer",
@@ -168,7 +271,7 @@ def run_live(
     offset_hz = target_hz - center_hz
     phase_idx = 0
     overlap_d = np.zeros(0, dtype=np.complex64)
-    keep_overlap = int(0.12 * fs_d)  # 120 ms overlap
+    keep_overlap = int((0.25 if dc50 else 0.12) * fs_d)
     prev_state: dict = {}
 
     try:
@@ -189,7 +292,7 @@ def run_live(
 
             combined = np.concatenate([overlap_d, iq_d])
             t_off = (phase_idx - len(iq)) / fs - len(overlap_d) / fs_d
-            process_decimated_block(combined, fs_d, baud, ref, t_offset_s=max(0.0, t_off), prev_state=prev_state)
+            process_decimated_block(combined, fs_d, baud, ref, t_offset_s=max(0.0, t_off), prev_state=prev_state, dc50=dc50)
             overlap_d = combined[-keep_overlap:]
     except KeyboardInterrupt:
         pass
@@ -200,11 +303,12 @@ def run_live(
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Demodulateur 2-FSK Garmin 162.250 MHz (.cs8 ou --live)")
+    p = argparse.ArgumentParser(description="Demodulateur 2-FSK Garmin 155/162 MHz (.cs8 ou --live)")
     p.add_argument("iq_file", nargs="?", help="Fichier IQ .cs8 (omettre avec --live)")
     p.add_argument("--live", action="store_true", help="Ecoute temps reel via hackrf_transfer")
-    p.add_argument("--center-hz", type=float, default=162_150_000)
-    p.add_argument("--target-hz", type=float, default=162_250_000)
+    p.add_argument("--dc50", action="store_true", help="Mode Garmin DC 50 (155.125 MHz, 625 bps, 13 octets, CRC-24)")
+    p.add_argument("--center-hz", type=float, default=None)
+    p.add_argument("--target-hz", type=float, default=None)
     p.add_argument("--sample-rate", type=int, default=2_000_000)
     p.add_argument("--baud", type=float, default=1500.0)
     p.add_argument("--lna", type=int, default=16, help="Gain LNA HackRF (live)")
@@ -212,11 +316,13 @@ def main() -> None:
     p.add_argument("--ref", nargs=2, type=float, metavar=("LAT", "LON"), help="Position de reference pour resoudre lat/lon")
     args = p.parse_args()
 
+    center_hz = args.center_hz if args.center_hz is not None else (155_000_000.0 if args.dc50 else 162_150_000.0)
+    target_hz = args.target_hz if args.target_hz is not None else (155_125_000.0 if args.dc50 else 162_250_000.0)
     ref = (args.ref[0], args.ref[1]) if args.ref else None
     if args.live:
-        run_live(args.center_hz, args.target_hz, args.sample_rate, args.baud, args.lna, args.vga, ref)
+        run_live(center_hz, target_hz, args.sample_rate, args.baud, args.lna, args.vga, ref, dc50=args.dc50)
     elif args.iq_file:
-        run_file(args.iq_file, args.center_hz, args.target_hz, args.sample_rate, args.baud, ref)
+        run_file(args.iq_file, center_hz, target_hz, args.sample_rate, args.baud, ref, dc50=args.dc50)
     else:
         p.error("Specifiez un fichier .cs8 ou --live")
 

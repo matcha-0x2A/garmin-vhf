@@ -54,17 +54,16 @@ Captures realisees le 2026-12-30 sur 3 positions GPS connues (`dc50_155m*.cs8`, 
 - **Cadence** : 1 rafale toutes les **5,00 s**
 - **Duree de rafale** : **172 - 173 ms**
 - **Modulation / debit** : **2-FSK**, sous-symboles a `2 500 sym/s` formant deux tons `625 Hz` (`1100`) / `1 250 Hz` (`1010`), soit **625 bits/s** utiles
-- **Structure de trame (101 bits apres preambule `1 250 Hz` de ~8 ms)** :
-  - `bits 0..15` : en-tete fixe (`11111111 01011111`)
-  - `bits 16..27` : champ de position 1 (varie entre Pos 1, Pos 2 et Pos 3)
-  - `bits 28..38` : bits fixes (`10110010101`)
-  - `bits 39..44` : champ de position 2 (`+6` puis `+33` en LSB-first, coherent avec la variation de latitude)
-  - `bits 45..55` : bits fixes (`000101110001`)
-  - `bits 56..63` : statut / mouvement (`11011000` / `11101000` en mouvement, `10000000` a l'arret)
-  - `bits 64..77` : bits fixes (`10000011001111`)
-  - `bits 78..79` : compteur roulant 2 bits (`01`, `10`, `00`)
-  - `bits 80..100` : CRC-16 + fin de trame
-- **Note materielle** : le collier DC 50 dispose d'un **port USB** (utile pour diagnostic / mise a jour / analyse firmware).
+- **Structure de trame (13 octets / 104 bits, LSB-first inverses, verifiee sur `Astro320_460.gcd`)** :
+  - `bytes[0..2]` : type de trame (`frame[0] & 0x1f = 0x07`) + ID collier 20 bits (les 3 premiers bits de `0x07` proviennent des 3 derniers `1010` du preambule `1 250 Hz`)
+  - `bytes[3..6]` (`r0` little-endian 32 bits) :
+    - Latitude (`15 bits`) : `(r0 >> 17) & 0x7FFF` (resolution `360° / 2^24`, fenetree autour de `--ref`)
+    - Longitude (`17 bits`) : `r0 & 0x1FFFF` (resolution `360° / 2^24`, fenetree autour de `--ref`)
+  - `bytes[7..9]` : statut / mouvement / batterie
+  - `bytes[10..12]` : **CRC-24/FlexRay-A** (`0x15d6dcb`, graine `0x243af0` pour 13 octets)
+- **Note materielle** : FCC ID `IPH-02228`, HWID `1696` (`DC50v5`), transceiver **`Si4461`**, port USB (`091e:0003`).
+- **Sources firmware de reference** :
+  - Astro 320 v4.60 : `https://download.garmin.com/software/Astro320_460.gcd` (image ARM `VA 0x00050000`, decodeur 13 octets `VA 0x000fbef8`, CRC-24 `VA 0x001f87bc`)
 
 ## Commandes utiles (HackRF)
 

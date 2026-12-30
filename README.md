@@ -21,23 +21,22 @@ Measured with a HackRF One across two separate collars:
 
 ## Legacy Garmin DC 50 Profile (`155.125 MHz`)
 
-Measured with a HackRF One across 3 known GPS positions:
+Measured with a HackRF One across 3 known GPS positions and verified against `Astro320_460.gcd` (`VA 0x000fbef8` / `CRC-24`):
 - **Frequency**: **155.125 MHz** (`155.1248 MHz`, legacy Astro 320 / DC 50 French channel prior to firmware v4.40)
 - **Modulation**: 2-FSK, `+/- 3.75 kHz` deviation (`155.1211` / `155.1286 MHz`)
 - **Bit rate**: **625 bps** (`2,500 sym/s` sub-symbols forming `625 Hz` `1100` vs `1,250 Hz` `1010` tones)
-- **Burst duration**: `172 - 173 ms` every `5.00 s`
-- **Frame layout (101 bits after ~8 ms `1,250 Hz` preamble)**:
-  - `bits 0..15`: fixed header (`11111111 01011111`)
-  - `bits 16..27` and `bits 39..44`: position fields (isolated across 3 known fixes; uses a custom Astro/DC 50 bit mapping/whitening)
-  - `bits 56..63`: motion/status byte (`0xd8` / `0xe8` moving, `0x80` stationary)
-  - `bits 78..79`: 2-bit rolling counter
-  - `bits 80..100`: CRC-16 + frame tail
-- **Hardware note**: the DC 50 collar has a **USB port** (can be used for firmware/USB inspection if full coordinate un-scrambling is pursued later).
+- **Burst duration**: `172 - 176 ms` every `5.00 s`
+- **Frame layout (13 bytes / 104 bits, LSB-first inverted)**:
+  - `bytes[0..2]`: frame type (`frame[0] & 0x1f = 0x07`) + 20-bit collar ID
+  - `bytes[3..6]` (`r0` little-endian u32): 15-bit latitude `(r0 >> 17) & 0x7FFF` and 17-bit longitude `r0 & 0x1FFFF` (windowed `360 / 2^24` deg semicircles)
+  - `bytes[7..9]`: status / motion / battery
+  - `bytes[10..12]`: **CRC-24/FlexRay-A** (`0x15d6dcb`, seed `0x243af0` for 13 bytes)
+- **Hardware note**: the DC 50 collar (FCC ID `IPH-02228`, HWID `1696`, `Si4461` transceiver) has a **USB port** (`091e:0003`).
 
 ## Repository Contents
 
-- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
-- [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`)
+- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, firmware reference URLs, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
+- [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`, supporting both `1,500 sym/s` collars and `--dc50` `625 bps` + CRC-24)
 - [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
 - [android/](android/): Kotlin Android app (`minSdk 26`, `targetSdk 35`), rootless HackRF USB OTG driver, and `osmdroid` map (no Google Play Services)
 
@@ -51,6 +50,11 @@ python3 demod_162m.py --live --ref 45.0 4.0
 Live reception on `155.600 MHz`:
 ```sh
 python3 demod_162m.py --live --center-hz 155500000 --target-hz 155600000 --ref 45.0 4.0
+```
+
+Live reception on **Garmin DC 50** (`155.125 MHz`, `625 bps` + CRC-24):
+```sh
+python3 demod_162m.py --live --dc50 --ref 45.0 4.0
 ```
 
 Replay a saved `.cs8` capture:
@@ -80,5 +84,4 @@ python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
 
 1. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
 2. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
-3. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`) in the Android app.
-4. **DC 50 coordinate un-scrambling (optional)**: inspect DC 50 firmware via its USB port to resolve the exact bit-level coordinate mapping on `155.125 MHz`.
+3. **Multi-collar UI**: channel selector (`155.125` / `155.600` / `162.250` / `169.4xx MHz`), DC 50 mode, and distinct markers/tracks per collar ID (`hdr` / `cid`) in the Android app.
