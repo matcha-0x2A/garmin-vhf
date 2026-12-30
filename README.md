@@ -35,7 +35,8 @@ Measured with a HackRF One across 3 known GPS positions and verified against `As
 
 ## Repository Contents
 
-- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, firmware reference URLs, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
+- [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
+- [dc50_hardware.md](dc50_hardware.md): Garmin DC 50 PCB teardown (`STA8088EXG`, `MX25U1635E`, `CC2567`, `SN9B019`), firmware anchors, and the **Cynthion USB analyzer** walkthrough used to capture and decode the `WebUpdater` flashing protocol
 - [sources.md](sources.md): official Garmin DC 50 (`2.10` - `2.70`) and Astro 320 (`2.70` - `4.60`) firmware URLs and SHA-256 inventory
 - [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`, supporting both `1,500 sym/s` collars and `--dc50` `625 bps` + CRC-24)
 - [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
@@ -85,4 +86,5 @@ python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
 
 1. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
 2. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
-3. **Multi-collar UI**: channel selector (`155.125` / `155.600` / `162.250` / `169.4xx MHz`), DC 50 mode, and distinct markers/tracks per collar ID (`hdr` / `cid`) in the Android app.
+3. **Garmin DC 50 repurposing**: Linux USB flasher validated (`2.70` -> `2.10` via Cynthion-decoded protocol); next step is dumping the primary bootloader (`0xb0000000..0xb0027fff`) and evaluating custom `155.600` / `162.250 MHz` RX + BLE firmware (`STA8088EXG` + `Si4461` + `CC2567`).
+4. **Multi-collar UI**: channel selector (`155.125` / `155.600` / `162.250` / `169.4xx MHz`), DC 50 mode, and distinct markers/tracks per collar ID (`hdr` / `cid`) in the Android app.

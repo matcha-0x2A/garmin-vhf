@@ -1,6 +1,6 @@
 # Firmware Sources
 
-Official Garmin firmware containers used for offline protocol and hardware verification (not stored in this Git repository).
+Official Garmin firmware containers used for offline protocol and hardware verification (not stored in this Git repository). See [dc50_hardware.md](dc50_hardware.md) for PCB components and firmware reverse-engineering anchors.
 
 ## Download URLs
 
