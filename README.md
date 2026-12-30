@@ -19,6 +19,21 @@ Measured with a HackRF One across two separate collars:
 - **Update rate**: `2.50 s` or `5.00 s` depending on collar configuration
 - **Frame layout**: alternating preamble (`010101...`, 24+ bits) + sync `0xB4` + `hdr` (byte 0, e.g. `0xa9` or `0x8a`) + `lat` (17 bits) + `lon` (19 bits) + status / checksum
 
+## Legacy Garmin DC 50 Profile (`155.125 MHz`)
+
+Measured with a HackRF One across 3 known GPS positions:
+- **Frequency**: **155.125 MHz** (`155.1248 MHz`, legacy Astro 320 / DC 50 French channel prior to firmware v4.40)
+- **Modulation**: 2-FSK, `+/- 3.75 kHz` deviation (`155.1211` / `155.1286 MHz`)
+- **Bit rate**: **625 bps** (`2,500 sym/s` sub-symbols forming `625 Hz` `1100` vs `1,250 Hz` `1010` tones)
+- **Burst duration**: `172 - 173 ms` every `5.00 s`
+- **Frame layout (101 bits after ~8 ms `1,250 Hz` preamble)**:
+  - `bits 0..15`: fixed header (`11111111 01011111`)
+  - `bits 16..27` and `bits 39..44`: position fields (isolated across 3 known fixes; uses a custom Astro/DC 50 bit mapping/whitening)
+  - `bits 56..63`: motion/status byte (`0xd8` / `0xe8` moving, `0x80` stationary)
+  - `bits 78..79`: 2-bit rolling counter
+  - `bits 80..100`: CRC-16 + frame tail
+- **Hardware note**: the DC 50 collar has a **USB port** (can be used for firmware/USB inspection if full coordinate un-scrambling is pursued later).
+
 ## Repository Contents
 
 - [frequencies.md](frequencies.md): Garmin France / EU channel table, RF measurements, PortaPack H4M I2C notes, and `hackrf_sweep` / `hackrf_transfer` commands
@@ -63,7 +78,7 @@ python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
 
 ## Next Steps
 
-1. **Test legacy Garmin DC 50 (French version)**: sweep and capture IQ with HackRF to verify frequency, symbol rate, and frame compatibility.
-2. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
-3. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
-4. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`) in the Android app.
+1. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
+2. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
+3. **Multi-collar UI**: channel selector (`155.600` / `162.250` / `169.4xx MHz`) and distinct markers/tracks per collar ID (`hdr`) in the Android app.
+4. **DC 50 coordinate un-scrambling (optional)**: inspect DC 50 firmware via its USB port to resolve the exact bit-level coordinate mapping on `155.125 MHz`.

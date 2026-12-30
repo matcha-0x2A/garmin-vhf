@@ -3,6 +3,7 @@
 ## Bandes et canaux connus
 
 ### France (versions "F")
+- **155,125 MHz** : ancien canal VHF France (Garmin Astro 320 / DC 50 avant firmware v4.40)
 - **155,600 MHz** : canal VHF France (T5 / TT15 / Alpha selon version)
 - **162,250 MHz** : canal VHF France (confirme par mesure directe au HackRF ci-dessous)
 - **169,4125 - 169,4625 MHz** : bande 169 MHz (egalement utilisee par les versions EU / Atemos)
@@ -45,6 +46,25 @@ Capture realisee le 2026-12-28 avec `hackrf_sweep` puis `hackrf_transfer` (`-f 1
 - **Cadence** : 1 rafale toutes les **5,00 s**
 - **Duree de rafale** : **67,91 ms**
 - **Modulation / debit** : identique (**2-FSK / GFSK**, **1 500 symbols/s**, synchro `0xB4`, `hdr=0x8a`)
+
+### Collier 3 - Garmin DC 50 (155,125 MHz)
+Captures realisees le 2026-12-30 sur 3 positions GPS connues (`dc50_155m*.cs8`, `-f 155000000 -s 2000000`) :
+
+- **Frequence centrale mesuree** : **155,125 MHz** (`155,1248 MHz`, pics FSK a `155,1211` et `155,1286 MHz`, soit **+/- 3,75 kHz**)
+- **Cadence** : 1 rafale toutes les **5,00 s**
+- **Duree de rafale** : **172 - 173 ms**
+- **Modulation / debit** : **2-FSK**, sous-symboles a `2 500 sym/s` formant deux tons `625 Hz` (`1100`) / `1 250 Hz` (`1010`), soit **625 bits/s** utiles
+- **Structure de trame (101 bits apres preambule `1 250 Hz` de ~8 ms)** :
+  - `bits 0..15` : en-tete fixe (`11111111 01011111`)
+  - `bits 16..27` : champ de position 1 (varie entre Pos 1, Pos 2 et Pos 3)
+  - `bits 28..38` : bits fixes (`10110010101`)
+  - `bits 39..44` : champ de position 2 (`+6` puis `+33` en LSB-first, coherent avec la variation de latitude)
+  - `bits 45..55` : bits fixes (`000101110001`)
+  - `bits 56..63` : statut / mouvement (`11011000` / `11101000` en mouvement, `10000000` a l'arret)
+  - `bits 64..77` : bits fixes (`10000011001111`)
+  - `bits 78..79` : compteur roulant 2 bits (`01`, `10`, `00`)
+  - `bits 80..100` : CRC-16 + fin de trame
+- **Note materielle** : le collier DC 50 dispose d'un **port USB** (utile pour diagnostic / mise a jour / analyse firmware).
 
 ## Commandes utiles (HackRF)
 
