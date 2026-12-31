@@ -39,6 +39,7 @@ Measured with a HackRF One across 3 known GPS positions and verified against `As
 - [dc50_hardware.md](dc50_hardware.md): Garmin DC 50 PCB teardown (`STA8088EXG`, `MX25U1635E`, `CC2567`, `SN9B019`), firmware anchors, and the **Cynthion USB analyzer** walkthrough used to capture and decode the `WebUpdater` flashing protocol
 - [sources.md](sources.md): official Garmin DC 50 (`2.10` - `2.70`) and Astro 320 (`2.70` - `4.60`) firmware URLs and SHA-256 inventory
 - [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`, supporting both `1,500 sym/s` collars and `--dc50` `625 bps` + CRC-24)
+- [map_server.py](map_server.py) + [templates/index.html](templates/index.html): Flask + Leaflet.js real-time web map server with multi-channel HackRF decoding, SSE updates, RF telemetry, anti-jump filtering, persistent collar database, and CSV track logging
 - [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
 - [android/](android/): Kotlin Android app (`minSdk 26`, `targetSdk 35`), rootless HackRF USB OTG driver, and `osmdroid` map (no Google Play Services)
 
@@ -63,6 +64,29 @@ Replay a saved `.cs8` capture:
 ```sh
 python3 demod_162m.py capture.cs8 --ref 45.0 4.0
 ```
+
+### Live Web Map Server (`map_server.py`)
+
+Run the Flask + Leaflet web map on `http://localhost:8080` (requires `flask`, `numpy`, `scipy`):
+```sh
+python3 map_server.py --ref 45.0 4.0
+```
+
+Replay a `.cs8` capture in real time on the map:
+```sh
+python3 map_server.py --replay captures/collar_162m_20s.cs8 --profile fr_162_25 --ref 45.0 4.0
+```
+
+Available radio profiles (`--profile`):
+- `fr_all` (default): simultaneous **155.125 MHz (DC 50) + 155.600 MHz + 162.250 MHz** at `10 MS/s` (center `158.700 MHz`)
+- `fr_155`: **155.125 + 155.600 MHz** at `2 MS/s`
+- `dc50` / `fr_155_6` / `fr_162_25`: single-channel profiles at `2 MS/s`
+- `eu_169`: **Atemos EU 169.4125 - 169.4625 MHz** (enabled when `../garmin-atemos` is present)
+
+Features:
+- **Map layers**: IGN Orthophoto (default), OpenStreetMap, OpenTopoMap, and Esri Satellite
+- **Collar persistence & clean tracks**: known collar IDs, custom labels, and unified marker/track colors saved in `collars_db.json`; outlier GPS jumps filtered (`--max-jump-m`, default `350 m`); all frames logged to `logs/tracks_YYYY-MM-DD.csv`
+- **Live control & RF telemetry**: fixed map by default with single-collar follow mode, live HackRF throughput / dBFS / per-channel SNR readout, and runtime profile or gain (`--lna`, `--vga`, `--amp`) adjustments
 
 ## PortaPack Mayhem (Standalone Live Decoder + Offline OSM Map)
 

@@ -1,7 +1,10 @@
 captures/
+logs/
+collars_db.json
 *.cs8
 *.cu8
 __pycache__/
 android/.gradle/
+android/build/
 android/app/build/
 android/local.properties

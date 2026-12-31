@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Garmin VHF - Carte Live HackRF</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1419;
+      color: #e6edf3;
+    }
+    .layout {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 380px;
+      min-width: 300px;
+      background: #161b22;
+      border-right: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .header {
+      padding: 12px 14px;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .header h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 600;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #30363d;
+      color: #8b949e;
+    }
+    .badge.live {
+      background: #1f4d2b;
+      color: #56d364;
+    }
+    .badge.err {
+      background: #5c1e1e;
+      color: #ff7b72;
+    }
+    .panel {
+      padding: 10px 14px;
+      border-bottom: 1px solid #30363d;
+      font-size: 12px;
+    }
+    .panel-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #8b949e;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    select, input, button {
+      background: #0d1117;
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    select { width: 100%; }
+    input[type="number"] { width: 100%; }
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    button:hover { border-color: #58a6ff; }
+    button.primary {
+      background: #1f6feb;
+      border-color: #1f6feb;
+      color: #fff;
+    }
+    button.danger {
+      background: #8e2323;
+      border-color: #8e2323;
+      color: #fff;
+    }
+    button.mini {
+      padding: 2px 7px;
+      font-size: 11px;
+    }
+    button.following {
+      background: #1f6feb;
+      border-color: #58a6ff;
+      color: #fff;
+    }
+    .error-box {
+      display: none;
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #3d1414;
+      color: #ff7b72;
+      font-size: 11px;
+      word-break: break-word;
+    }
+    .telem-box {
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #8b949e;
+    }
+    .telem-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #c9d1d9;
+    }
+    .pulse-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #484f58;
+      margin-right: 5px;
+    }
+    .pulse-dot.on {
+      background: #3fb950;
+      box-shadow: 0 0 6px #3fb950;
+    }
+    .ch-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .ch-pill {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10px;
+      color: #8b949e;
+    }
+    .ch-pill.hot {
+      border-color: #3fb950;
+      color: #56d364;
+    }
+    .follow-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: #0d1117;
+      border-bottom: 1px solid #30363d;
+      font-size: 12px;
+    }
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+    }
+    .collar-card {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-left-width: 5px;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .collar-card.active-follow {
+      border-color: #58a6ff;
+    }
+    .collar-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 4px;
+      gap: 6px;
+    }
+    .collar-name {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .color-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .collar-actions {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .collar-meta {
+      font-size: 11px;
+      color: #8b949e;
+      line-height: 1.45;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .log-item {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 4px 0;
+      border-bottom: 1px solid #21262d;
+      color: #c9d1d9;
+      word-break: break-all;
+    }
+    .log-item.rejected {
+      color: #ff7b72;
+      opacity: 0.85;
+    }
+    .log-item span.ts { color: #8b949e; }
+    #map {
+      flex: 1;
+      height: 100%;
+    }
+    .collar-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .collar-label {
+      background: rgba(13, 17, 23, 0.88);
+      color: #e6edf3;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    @media (max-width: 768px) {
+      .layout { flex-direction: column-reverse; }
+      .sidebar { width: 100%; height: 44vh; border-right: none; border-top: 1px solid #30363d; }
+      #map { height: 56vh; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="header">
+      <h1>Garmin VHF Live</h1>
+      <span id="rx-badge" class="badge">Hors ligne</span>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Radio HackRF</div>
+      <div class="row">
+        <select id="profile-select"></select>
+      </div>
+      <div class="row">
+        <label style="width:45px">LNA</label>
+        <input id="lna-input" type="number" min="0" max="40" step="8" value="16" />
+        <label style="width:45px">VGA</label>
+        <input id="vga-input" type="number" min="0" max="62" step="2" value="16" />
+        <button id="amp-btn" type="button" title="Pre-ampli RF">AMP: OFF</button>
+      </div>
+      <div class="row">
+        <button id="apply-btn" class="primary" style="flex:1">Demarrer / Appliquer</button>
+        <button id="stop-btn" class="danger">Stop</button>
+        <button id="clear-btn" title="Effacer les traces (garde les ID connus)">Effacer traces</button>
+      </div>
+      <div id="error-box" class="error-box"></div>
+      <div class="telem-box">
+        <div class="telem-top">
+          <span><span id="pulse-dot" class="pulse-dot"></span><span id="telem-rate">En attente flux IQ...</span></span>
+          <span id="telem-pwr">-- dBFS</span>
+        </div>
+        <div id="ch-pills" class="ch-pills"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Reference GPS (clic carte ou GPS)</div>
+      <div class="row">
+        <input id="ref-lat" type="number" step="0.0001" placeholder="Lat" />
+        <input id="ref-lon" type="number" step="0.0001" placeholder="Lon" />
+        <button id="ref-btn">OK</button>
+        <button id="gps-btn" title="Position du navigateur">GPS</button>
+      </div>
+      <div class="row" style="justify-content: space-between; margin-top: 6px;">
+        <span style="color:#8b949e">Logs: garmin-vhf/logs/</span>
+        <span id="pkt-count" style="color:#8b949e">0 paquets</span>
+      </div>
+    </div>
+
+    <div class="follow-bar">
+      <span id="follow-status">Carte: <b>Fixe</b></span>
+      <button id="unfollow-btn" class="mini" style="display:none">Rester fixe</button>
+    </div>
+
+    <div class="scroll-area">
+      <div class="panel-title">Colliers (<span id="collar-count">0</span>)</div>
+      <div id="collar-list"></div>
+
+      <div class="panel-title" style="margin-top:12px">Journal trames</div>
+      <div id="log-list"></div>
+    </div>
+  </aside>
+
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const ignOrtho = L.tileLayer(
+    "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
+    {
+      maxZoom: 19,
+      attribution: "&copy; IGN Geoplateforme"
+    }
+  );
+  const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap"
+  });
+  const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+    maxZoom: 17,
+    attribution: "&copy; OpenTopoMap"
+  });
+  const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19,
+    attribution: "&copy; Esri"
+  });
+
+  const map = L.map("map", {
+    center: [44.680583, 4.709361],
+    zoom: 16,
+    layers: [ignOrtho]
+  });
+
+  L.control.layers({
+    "IGN Orthophoto": ignOrtho,
+    "OpenStreetMap": osm,
+    "OpenTopoMap": topo,
+    "Satellite (Esri)": sat
+  }).addTo(map);
+
+  let refMarker = null;
+  const collarLayers = {}; // id -> { marker, polyline, data }
+  const allCollars = {};
+  let ampVal = 0;
+  let followedCollarId = null;
+  let initialCentered = false;
+
+  const badgeEl = document.getElementById("rx-badge");
+  const errorBox = document.getElementById("error-box");
+  const profileSel = document.getElementById("profile-select");
+  const lnaInput = document.getElementById("lna-input");
+  const vgaInput = document.getElementById("vga-input");
+  const ampBtn = document.getElementById("amp-btn");
+  const refLatInput = document.getElementById("ref-lat");
+  const refLonInput = document.getElementById("ref-lon");
+  const pktCountEl = document.getElementById("pkt-count");
+  const collarCountEl = document.getElementById("collar-count");
+  const collarListEl = document.getElementById("collar-list");
+  const logListEl = document.getElementById("log-list");
+  const followStatusEl = document.getElementById("follow-status");
+  const unfollowBtn = document.getElementById("unfollow-btn");
+  const pulseDotEl = document.getElementById("pulse-dot");
+  const telemRateEl = document.getElementById("telem-rate");
+  const telemPwrEl = document.getElementById("telem-pwr");
+  const chPillsEl = document.getElementById("ch-pills");
+
+  function setFollow(collarId) {
+    followedCollarId = collarId;
+    if (collarId && allCollars[collarId]) {
+      const c = allCollars[collarId];
+      followStatusEl.innerHTML = `Suivi: <b style="color:${c.color}">${c.label}</b>`;
+      unfollowBtn.style.display = "inline-block";
+      if (c.last && c.last.lat !== null && c.last.lon !== null) {
+        map.setView([c.last.lat, c.last.lon], Math.max(map.getZoom(), 16));
+      }
+    } else {
+      followedCollarId = null;
+      followStatusEl.innerHTML = "Carte: <b>Fixe</b>";
+      unfollowBtn.style.display = "none";
+    }
+    renderCollarList();
+  }
+
+  unfollowBtn.onclick = () => setFollow(null);
+
+  function updateRefMarker(lat, lon, pan = false) {
+    refLatInput.value = lat.toFixed(6);
+    refLonInput.value = lon.toFixed(6);
+    if (!refMarker) {
+      refMarker = L.circleMarker([lat, lon], {
+        radius: 7,
+        color: "#58a6ff",
+        fillColor: "#1f6feb",
+        fillOpacity: 0.9,
+        weight: 2
+      }).addTo(map).bindTooltip("Reference GPS");
+    } else {
+      refMarker.setLatLng([lat, lon]);
+    }
+    if (pan) map.setView([lat, lon], Math.max(map.getZoom(), 14));
+  }
+
+  function updateStatus(st) {
+    if (!st) return;
+    pktCountEl.textContent = `${st.packets_total || 0} paquets`;
+    if (st.error) {
+      badgeEl.className = "badge err";
+      badgeEl.textContent = "Erreur";
+      errorBox.style.display = "block";
+      errorBox.textContent = st.error;
+    } else if (st.running) {
+      badgeEl.className = "badge live";
+      badgeEl.textContent = st.mode === "live" ? "LIVE" : st.mode;
+      errorBox.style.display = "none";
+    } else {
+      badgeEl.className = "badge";
+      badgeEl.textContent = "Arrete";
+      errorBox.style.display = "none";
+    }
+    if (st.profile && profileSel.options.length > 0) {
+      profileSel.value = st.profile;
+    }
+    if (st.lna !== undefined) lnaInput.value = st.lna;
+    if (st.vga !== undefined) vgaInput.value = st.vga;
+    if (st.amp !== undefined) {
+      ampVal = st.amp ? 1 : 0;
+      ampBtn.textContent = `AMP: ${ampVal ? "ON" : "OFF"}`;
+    }
+    if (st.running && st.chunks > 0) {
+      pulseDotEl.className = "pulse-dot on";
+      telemRateEl.textContent = `${st.rate_mbps ?? 0} Mo/s (#${st.chunks})`;
+      telemPwrEl.textContent = st.dbfs !== null && st.dbfs !== undefined ? `${st.dbfs} dBFS` : "-- dBFS";
+      const snr = st.ch_snr || {};
+      chPillsEl.innerHTML = "";
+      for (const [name, val] of Object.entries(snr)) {
+        const span = document.createElement("span");
+        span.className = "ch-pill" + (val >= 14.0 ? " hot" : "");
+        span.textContent = `${name}: ${val} dB`;
+        chPillsEl.appendChild(span);
+      }
+    } else if (!st.running) {
+      pulseDotEl.className = "pulse-dot";
+      telemRateEl.textContent = "Flux arrete";
+      telemPwrEl.textContent = "-- dBFS";
+      chPillsEl.innerHTML = "";
+    }
+  }
+
+  function upsertCollar(c, isValidFix = true) {
+    const last = c.last;
+    const lat = last ? last.lat : null;
+    const lon = last ? last.lon : null;
+
+    if (lat !== null && lon !== null) {
+      const coords = (c.track || []).map(p => [p[0], p[1]]);
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="collar-pin" style="background:${c.color}">${c.id.slice(-2)}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+
+      if (!collarLayers[c.id]) {
+        const marker = L.marker([lat, lon], { icon })
+          .addTo(map)
+          .bindTooltip(c.label, { permanent: true, direction: "right", offset: [10, 0], className: "collar-label" });
+        const polyline = L.polyline(coords, { color: c.color, weight: 3.5, opacity: 0.9 }).addTo(map);
+        collarLayers[c.id] = { marker, polyline, data: c };
+      } else {
+        const layer = collarLayers[c.id];
+        layer.marker.setLatLng([lat, lon]);
+        layer.marker.setIcon(icon);
+        layer.marker.setTooltipContent(c.label);
+        layer.polyline.setLatLngs(coords);
+        layer.polyline.setStyle({ color: c.color });
+        layer.data = c;
+      }
+
+      const layer = collarLayers[c.id];
+      layer.marker.bindPopup(
+        `<b>${c.label}</b> (${c.id})<br>` +
+        `Canal: ${c.channel} (${c.freq_mhz} MHz)<br>` +
+        `Pos: ${lat.toFixed(6)}, ${lon.toFixed(6)}<br>` +
+        `Fixes valides: ${c.count} | Rejetes: ${c.rejected_count || 0}<br>` +
+        `Offset: ${last.offset_hz} Hz | Dur: ${last.dur_ms} ms<br>` +
+        `Heure: ${last.ts_iso}`
+      );
+
+      if (isValidFix && followedCollarId === c.id) {
+        map.panTo([lat, lon]);
+      }
+    }
+  }
+
+  async function renameCollar(cid) {
+    const c = allCollars[cid];
+    if (!c) return;
+    const next = prompt(`Nom du collier (${cid}) :`, c.label);
+    if (next === null || !next.trim()) return;
+    await fetch(`/api/collar/${encodeURIComponent(cid)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: next.trim() })
+    });
+  }
+
+  function renderCollarList() {
+    const items = Object.values(allCollars).sort((a, b) => {
+      const ta = (a.last && a.last.ts_epoch) || 0;
+      const tb = (b.last && b.last.ts_epoch) || 0;
+      return tb - ta;
+    });
+    collarCountEl.textContent = items.length;
+    collarListEl.innerHTML = "";
+    for (const c of items) {
+      const last = c.last || null;
+      const isFollowing = followedCollarId === c.id;
+      const posTxt = (last && last.lat !== null && last.lat !== undefined)
+        ? `${last.lat.toFixed(6)}, ${last.lon.toFixed(6)}`
+        : "En attente de signal";
+      const div = document.createElement("div");
+      div.className = "collar-card" + (isFollowing ? " active-follow" : "");
+      div.style.borderLeftColor = c.color;
+      div.innerHTML =
+        `<div class="collar-top">` +
+          `<div class="collar-name"><span class="color-dot" style="background:${c.color}"></span><span>${c.label}</span></div>` +
+          `<div class="collar-actions">` +
+            `<button class="mini rename-btn" title="Renommer">Nom</button>` +
+            `<button class="mini follow-btn ${isFollowing ? "following" : ""}">${isFollowing ? "Suivi actif" : "Suivre"}</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="collar-meta">${posTxt}<br>${c.id} | ${c.count} fixes (${c.rejected_count || 0} sauts)</div>`;
+
+      div.querySelector(".collar-name").onclick = () => {
+        if (last && last.lat !== null && last.lon !== null) {
+          map.setView([last.lat, last.lon], 17);
+          if (collarLayers[c.id]) collarLayers[c.id].marker.openPopup();
+        }
+      };
+      div.querySelector(".rename-btn").onclick = (ev) => {
+        ev.stopPropagation();
+        renameCollar(c.id);
+      };
+      div.querySelector(".follow-btn").onclick = (ev) => {
+        ev.stopPropagation();
+        setFollow(isFollowing ? null : c.id);
+      };
+      collarListEl.appendChild(div);
+    }
+  }
+
+  function prependLog(fix) {
+    const div = document.createElement("div");
+    const isValid = fix.valid !== false;
+    div.className = "log-item" + (isValid ? "" : " rejected");
+    const t = fix.ts_iso ? fix.ts_iso.slice(11) : "";
+    const pos = (fix.lat !== null && fix.lat !== undefined) ? `${fix.lat.toFixed(5)},${fix.lon.toFixed(5)}` : "-";
+    const jumpTag = !isValid ? ` <b>[SAUT IGNORE ${fix.jump_m}m]</b>` : "";
+    div.innerHTML = `<span class="ts">[${t}]</span> <b>${fix.id}</b> ${pos}${jumpTag} <span class="ts">(${fix.offset_hz}Hz)</span><br>${fix.hex}`;
+    logListEl.prepend(div);
+    while (logListEl.children.length > 80) {
+      logListEl.removeChild(logListEl.lastChild);
+    }
+  }
+
+  function clearMapLayers() {
+    for (const id of Object.keys(collarLayers)) {
+      map.removeLayer(collarLayers[id].marker);
+      map.removeLayer(collarLayers[id].polyline);
+      delete collarLayers[id];
+    }
+  }
+
+  function handleInit(state) {
+    profileSel.innerHTML = "";
+    for (const [k, label] of Object.entries(state.profiles || {})) {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = label;
+      profileSel.appendChild(opt);
+    }
+    if (state.ref && !initialCentered) {
+      updateRefMarker(state.ref.lat, state.ref.lon, true);
+      initialCentered = true;
+    } else if (state.ref) {
+      updateRefMarker(state.ref.lat, state.ref.lon, false);
+    }
+    updateStatus(state.status);
+
+    clearMapLayers();
+    for (const k of Object.keys(allCollars)) delete allCollars[k];
+
+    for (const c of Object.values(state.collars || {})) {
+      allCollars[c.id] = c;
+      upsertCollar(c, false);
+    }
+    renderCollarList();
+
+    logListEl.innerHTML = "";
+    const logs = (state.log || []).slice().reverse();
+    for (const fx of logs) prependLog(fx);
+  }
+
+  const es = new EventSource("/api/events");
+  es.addEventListener("init", e => handleInit(JSON.parse(e.data)));
+  es.addEventListener("status", e => updateStatus(JSON.parse(e.data)));
+  es.addEventListener("ref", e => {
+    const r = JSON.parse(e.data);
+    updateRefMarker(r.lat, r.lon, false);
+  });
+  es.addEventListener("collar_update", e => {
+    const c = JSON.parse(e.data);
+    allCollars[c.id] = c;
+    upsertCollar(c, false);
+    if (followedCollarId === c.id) {
+      followStatusEl.innerHTML = `Suivi: <b style="color:${c.color}">${c.label}</b>`;
+    }
+    renderCollarList();
+  });
+  es.addEventListener("fix", e => {
+    const payload = JSON.parse(e.data);
+    allCollars[payload.collar.id] = payload.collar;
+    upsertCollar(payload.collar, payload.fix.valid !== false);
+    renderCollarList();
+    prependLog(payload.fix);
+  });
+  es.addEventListener("clear", e => {
+    const data = JSON.parse(e.data || "{}");
+    clearMapLayers();
+    for (const k of Object.keys(allCollars)) delete allCollars[k];
+    for (const c of Object.values(data.collars || {})) {
+      allCollars[c.id] = c;
+    }
+    setFollow(null);
+    logListEl.innerHTML = "";
+    pktCountEl.textContent = "0 paquets";
+  });
+
+  ampBtn.onclick = () => {
+    ampVal = ampVal ? 0 : 1;
+    ampBtn.textContent = `AMP: ${ampVal ? "ON" : "OFF"}`;
+  };
+
+  async function postConfig(body) {
+    await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+  }
+
+  document.getElementById("apply-btn").onclick = () => postConfig({
+    action: "start",
+    profile: profileSel.value,
+    lna: parseInt(lnaInput.value, 10),
+    vga: parseInt(vgaInput.value, 10),
+    amp: ampVal
+  });
+
+  document.getElementById("stop-btn").onclick = () => postConfig({ action: "stop" });
+
+  document.getElementById("clear-btn").onclick = () => fetch("/api/clear", { method: "POST" });
+
+  document.getElementById("ref-btn").onclick = () => {
+    const lat = parseFloat(refLatInput.value);
+    const lon = parseFloat(refLonInput.value);
+    if (!isNaN(lat) && !isNaN(lon)) {
+      postConfig({ ref_lat: lat, ref_lon: lon });
+      updateRefMarker(lat, lon, true);
+    }
+  };
+
+  document.getElementById("gps-btn").onclick = () => {
+    if (!navigator.geolocation) return alert("Geolocalisation non supportee");
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      postConfig({ ref_lat: lat, ref_lon: lon });
+      updateRefMarker(lat, lon, true);
+    }, err => alert("Erreur GPS: " + err.message));
+  };
+
+  map.on("click", e => {
+    const lat = e.latlng.lat;
+    const lon = e.latlng.lng;
+    postConfig({ ref_lat: lat, ref_lon: lon });
+    updateRefMarker(lat, lon, false);
+  });
+</script>
+</body>
+</html>
