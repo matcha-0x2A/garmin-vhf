@@ -40,10 +40,16 @@ Measured with a HackRF One across 3 known GPS positions and verified against `As
 - [sources.md](sources.md): official Garmin DC 50 (`2.10` - `2.70`) and Astro 320 (`2.70` - `4.60`) firmware URLs and SHA-256 inventory
 - [demod_162m.py](demod_162m.py): Python demodulator (offline `.cs8` replay and `--live` streaming via `hackrf_transfer -r -`, supporting both `1,500 sym/s` collars and `--dc50` `625 bps` + CRC-24)
 - [map_server.py](map_server.py) + [templates/index.html](templates/index.html): Flask + Leaflet.js real-time web map server with multi-channel HackRF decoding, SSE updates, RF telemetry, anti-jump filtering, persistent collar database, and CSV track logging
+- [requirements.txt](requirements.txt): Python dependencies (`numpy`, `scipy`, `flask`, `Pillow`) for PC tools
 - [fetch_osm_bmp.py](fetch_osm_bmp.py): downloads OpenStreetMap tiles and converts them to 24-bit BMP (`/OSM/{z}/{x}/{y}.bmp`) for PortaPack Mayhem
 - [android/](android/): Kotlin Android app (`minSdk 26`, `targetSdk 35`), rootless HackRF USB OTG driver, and `osmdroid` map (no Google Play Services)
 
 ## Quick Start (PC)
+
+Install Python dependencies:
+```sh
+pip install -r requirements.txt
+```
 
 Live reception on `162.250 MHz` (replace `--ref` with your approximate coordinates):
 ```sh
@@ -67,7 +73,7 @@ python3 demod_162m.py capture.cs8 --ref 45.0 4.0
 
 ### Live Web Map Server (`map_server.py`)
 
-Run the Flask + Leaflet web map on `http://localhost:8080` (requires `flask`, `numpy`, `scipy`):
+Run the Flask + Leaflet web map on `http://localhost:8080`:
 ```sh
 python3 map_server.py --ref 45.0 4.0
 ```
