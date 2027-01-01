@@ -112,9 +112,12 @@ python3 fetch_osm_bmp.py 45.0 4.0 /path/to/sdcard/OSM
 2. Install the APK from the latest [GitHub Release](https://github.com/matcha-0x2A/garmin-vhf/releases).
 3. Switch your PortaPack (if used) to **HackRF mode**, plug it into the phone via USB-C OTG, and tap **Demarrer RX (HackRF USB)**.
 
+## In Progress
+
+- **Garmin DC 50 reverse engineering (drawer hardware upgrade)**: repurposing legacy DC 50 collars (`STA8088EXG` + `Si4461` + `CC2567`) - Linux USB flasher validated (`2.70` -> `2.10` via Cynthion-decoded protocol); next step is dumping the primary bootloader (`0xb0000000..0xb0027fff`) and evaluating custom `155.600` / `162.250 MHz` RX + BLE firmware.
+
 ## Next Steps
 
 1. **PortaPack H4M -> BLE bridge (`nRF52840`)**: connect a Seeed XIAO nRF52840 (`3V3`, `GND`, `D4/SDA`, `D5/SCL`) to the H4M side expansion port (`JP3`) to stream decoded fixes over BLE (Nordic UART Service) to the GrapheneOS map app.
 2. **Standalone BLE pocket receiver (`nRF52840` + `NiceRF RF4463PRO-150`)**: battery-powered `142-175 MHz` receiver without needing the PortaPack.
-3. **Garmin DC 50 repurposing**: Linux USB flasher validated (`2.70` -> `2.10` via Cynthion-decoded protocol); next step is dumping the primary bootloader (`0xb0000000..0xb0027fff`) and evaluating custom `155.600` / `162.250 MHz` RX + BLE firmware (`STA8088EXG` + `Si4461` + `CC2567`).
-4. **Multi-collar UI**: channel selector (`155.125` / `155.600` / `162.250` / `169.4xx MHz`), DC 50 mode, and distinct markers/tracks per collar ID (`hdr` / `cid`) in the Android app.
+3. **Multi-collar UI**: channel selector (`155.125` / `155.600` / `162.250` / `169.4xx MHz`), DC 50 mode, and distinct markers/tracks per collar ID (`hdr` / `cid`) in the Android app.
